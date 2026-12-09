@@ -6,7 +6,7 @@ variable "IMAGE_NAME" {
 
 variable "VERSION" {
   // renovate: datasource=github-releases depName=kubernetes/kubernetes versioning=semver extractVersion=^v(?<version>1\.35\.\d+)$
-  default = "1.35.11"
+  default = "1.35.12"
 }
 
 variable "YQ_VERSION" {
