@@ -1,0 +1,97 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
+name: Goss Test
+description: Run the goss tests of an application against a built image
+
+inputs:
+  app:
+    description: Application Name
+    required: true
+  image:
+    description: Image to test, a local image ID or a registry reference pinned by digest
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup goss
+      shell: bash
+      env:
+        # renovate: datasource=github-releases depName=goss-org/goss
+        GOSS_VERSION: v0.4.10
+        # Each checksum carries its own version, so that Renovate can update them together
+        # renovate: datasource=github-release-attachments depName=goss-org/goss digestVersion=v0.4.10
+        GOSS_SHA256_X86_64: 26e365428946294bcec0c61d867bb3c8349f39feb3d0e6f59084e98632785cc7
+        # renovate: datasource=github-release-attachments depName=goss-org/goss digestVersion=v0.4.10
+        GOSS_SHA256_ARM64: 90a59612b4d67d9f1a9038634c000790136bb82526a69de1e81ac075c2f6d2c6
+        # renovate: datasource=github-release-attachments depName=goss-org/goss digestVersion=v0.4.10
+        DGOSS_SHA256: 3bb3ac9df33eeab8ce71a35763f4a69582eceb7db7bf02b4d0a551e72c7a888d
+      run: |
+        case "$(uname -m)" in
+          x86_64) GOSS_ARCH=x86_64 GOSS_SHA256=$GOSS_SHA256_X86_64 ;;
+          aarch64 | arm64) GOSS_ARCH=arm64 GOSS_SHA256=$GOSS_SHA256_ARM64 ;;
+          *) echo "Unsupported runner architecture: $(uname -m)" >&2; exit 1 ;;
+        esac
+
+        BASE_URL="https://github.com/goss-org/goss/releases/download/${GOSS_VERSION}"
+        WORK_DIR="$(mktemp -d)"
+        curl -fsSL -o "${WORK_DIR}/goss.tar.gz" "${BASE_URL}/goss_${GOSS_VERSION#v}_linux_${GOSS_ARCH}.tar.gz"
+        curl -fsSL -o "${WORK_DIR}/dgoss" "${BASE_URL}/dgoss"
+
+        # Nothing is installed unless both files match
+        printf '%s  %s\n' \
+          "$GOSS_SHA256" "${WORK_DIR}/goss.tar.gz" \
+          "$DGOSS_SHA256" "${WORK_DIR}/dgoss" \
+          | sha256sum -c -
+
+        tar -xzf "${WORK_DIR}/goss.tar.gz" -C "$WORK_DIR" goss
+        sudo install -m 0755 "${WORK_DIR}/goss" "${WORK_DIR}/dgoss" /usr/local/bin/
+
+        goss --version
+
+    - name: Run goss
+      shell: bash
+      env:
+        APP_DIR: ./apps/${{ inputs.app }}
+        APP: ${{ inputs.app }}
+        CONTAINER_RUNTIME: docker
+        GOSS_FILE: ./apps/${{ inputs.app }}/tests.yaml
+        GOSS_OPTS: --retry-timeout 60s --sleep 2s --color --format documentation
+        GOSS_SLEEP: 2
+        GOSS_FILES_STRATEGY: cp
+        CONTAINER_LOG_OUTPUT: goss_container_log_output
+        # Read by test-env.sh and docker-compose.test.yaml
+        GOSS_IMAGE: ${{ inputs.image }}
+      run: |
+        # A published image is not on this runner yet, and test-env.sh may inspect it
+        if [[ $GOSS_IMAGE == *@sha256:* ]]; then
+          docker pull --quiet "$GOSS_IMAGE"
+        fi
+
+        # Source app-specific test environment if it exists
+        if [ -f "$APP_DIR/test-env.sh" ]; then
+          source "$APP_DIR/test-env.sh"
+        fi
+
+        # Use docker compose if docker-compose.test.yaml exists, otherwise use dgoss
+        if [ -f "$APP_DIR/docker-compose.test.yaml" ]; then
+          SERVICE_NAME="${GOSS_DCGOSS_SERVICE:-$APP}"
+
+          # Start services
+          docker compose -f "$APP_DIR/docker-compose.test.yaml" up -d
+
+          # Get actual container name from docker compose
+          CONTAINER_NAME=$(docker compose -f "$APP_DIR/docker-compose.test.yaml" ps -q "$SERVICE_NAME")
+
+          # Copy goss binary into container
+          docker cp "$(which goss)" "${CONTAINER_NAME}:/usr/local/bin/goss"
+          docker cp "$GOSS_FILE" "${CONTAINER_NAME}:/goss.yaml"
+
+          # Run tests with retry
+          docker exec "$CONTAINER_NAME" goss validate $GOSS_OPTS
+
+          # Cleanup
+          docker compose -f "$APP_DIR/docker-compose.test.yaml" down -v
+        else
+          dgoss run ${GOSS_RUN_OPTS:-} "$GOSS_IMAGE" ${GOSS_RUN_CMD:-}
+        fi
