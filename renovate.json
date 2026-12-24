@@ -61,14 +61,14 @@
       ]
     },
     {
-      "description": "Disable digest updates for our own images used in test compose files",
+      "description": "Follow our own images in test compose files by version, without a digest",
       "matchFileNames": [
         "**/docker-compose.test.yaml"
       ],
       "matchPackageNames": [
         "ghcr.io/mydoomfr/**"
       ],
-      "enabled": false
+      "pinDigests": false
     }
   ]
 }
