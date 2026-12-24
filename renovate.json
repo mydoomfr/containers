@@ -36,8 +36,21 @@
       "extractVersionTemplate": "{{#if extractVersion}}{{{extractVersion}}}{{/if}}"
     }
   ],
-  "customDatasources": {},
+  "customDatasources": {
+    "bitnami": {
+      "description": "Version packaged by the Bitnami Dockerfile that our build uses",
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/bitnami/containers/main/bitnami/{{packageName}}/{{lookup (split currentValue '.') 0}}/debian-12/Dockerfile",
+      "format": "plain"
+    }
+  },
   "packageRules": [
+    {
+      "description": "Read the version from the Bitnami Dockerfile",
+      "matchDatasources": [
+        "custom.bitnami"
+      ],
+      "extractVersion": "^ENV APP_VERSION=\"(?<version>[^\"]+)\""
+    },
     {
       "description": [
         "Assign Application Labels"
