@@ -25,22 +25,11 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Setup Node
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-      with:
-        node-version: 26.x
-
-    - name: Install Semver
-      shell: bash
-      run: npm install semver
-
     - name: Determine Image Versions
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       id: version
       with:
         script: |
-          const semver = require('semver');
-
           // Strip the v prefix and pre-release info
           function sanitize(version) {
               return version.replace(/^v/, '').split('-')[0];
@@ -56,8 +45,8 @@ runs:
 
           const parsedVersion = strictSemverRegex.exec(upstreamVersion);
           const isValidSemver = parsedVersion !== null;
-          const parsedSemver = isValidSemver ? semver.coerce(parsedVersion[0]) : null;
-          const semanticVersion = isValidSemver ? `${parsedSemver.major}.${parsedSemver.minor}.${parsedSemver.patch}` : calver();
+          const [major, minor = 0, patch = 0] = isValidSemver ? parsedVersion[1].split('.').map(Number) : [];
+          const semanticVersion = isValidSemver ? `${major}.${minor}.${patch}` : calver();
           const rawVersion = isValidSemver ? sanitize(upstreamVersion) : upstreamVersion;
 
           core.setOutput('is-valid-semver', isValidSemver);

@@ -18,6 +18,12 @@ on:
         description: Ignore the build cache so package installs run again
         required: false
         default: false
+    secrets:
+      DISCORD_WEBHOOK:
+        required: false
+
+permissions:
+  contents: read
 
 jobs:
   prepare:
@@ -86,6 +92,9 @@ jobs:
       matrix:
         platform: ${{ fromJson(needs.prepare.outputs.platforms) }}
     runs-on: ${{ startsWith(matrix.platform, 'linux/arm') && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -311,6 +320,9 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     needs: [prepare, build, test]
+    permissions:
+      contents: read
+      packages: write
     outputs:
       digest: ${{ steps.digest.outputs.digest }}
     steps:
@@ -367,6 +379,11 @@ jobs:
     name: Attest
     needs: [prepare, release]
     runs-on: ubuntu-latest
+    permissions:
+      attestations: write
+      contents: write # dependency snapshot
+      id-token: write
+      packages: write
     steps:
       - name: Setup Vars
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -406,6 +423,7 @@ jobs:
     needs: ["prepare", "build", "test", "release", "attest"]
     name: Notify
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - if: ${{ contains(needs.*.result, 'failure') }}
         name: Send Discord Webhook

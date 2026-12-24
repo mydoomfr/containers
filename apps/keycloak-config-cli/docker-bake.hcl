@@ -1,8 +1,9 @@
 target "docker-metadata-action" {}
 
 variable "VERSION" {
-  // renovate: datasource=github-releases depName=adorsys/keycloak-config-cli versioning=semver
-  default = "6.6.0"
+  // The Dockerfile comes from Bitnami, which chooses the version it packages
+  // renovate: datasource=custom.bitnami depName=keycloak-config-cli versioning=semver
+  default = "6.5.1"
 }
 
 function "major" {

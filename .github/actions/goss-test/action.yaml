@@ -35,8 +35,8 @@ runs:
 
         BASE_URL="https://github.com/goss-org/goss/releases/download/${GOSS_VERSION}"
         WORK_DIR="$(mktemp -d)"
-        curl -fsSL -o "${WORK_DIR}/goss.tar.gz" "${BASE_URL}/goss_${GOSS_VERSION#v}_linux_${GOSS_ARCH}.tar.gz"
-        curl -fsSL -o "${WORK_DIR}/dgoss" "${BASE_URL}/dgoss"
+        curl -fsSL --retry 3 --retry-all-errors -o "${WORK_DIR}/goss.tar.gz" "${BASE_URL}/goss_${GOSS_VERSION#v}_linux_${GOSS_ARCH}.tar.gz"
+        curl -fsSL --retry 3 --retry-all-errors -o "${WORK_DIR}/dgoss" "${BASE_URL}/dgoss"
 
         # Nothing is installed unless both files match
         printf '%s  %s\n' \
