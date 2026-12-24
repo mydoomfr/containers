@@ -9,6 +9,8 @@ ARG PHP_MAX_FILESIZE=32M
 ARG TZ=UTC
 
 ENV TZ=${TZ} \
+    COPY_LOG_TO_SYSLOG=On \
+    COPY_SYSLOG_TO_STDERR=On \
     FRESHRSS_ENV=''
 
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
