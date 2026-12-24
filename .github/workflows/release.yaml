@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       changed-files: ${{ steps.changed-files.outputs.changed_files }}
+      changed-ci-files: ${{ steps.changed-ci-files.outputs.changed_files }}
     steps:
       - name: Get changed files
         id: changed-files
@@ -35,8 +36,14 @@ jobs:
           include_only_directories: true
           max_depth: 1
 
+      - name: Get changed CI files
+        id: changed-ci-files
+        uses: bjw-s-labs/action-changed-files@147be9638332cf68fd60714a610509d7a9360d60 # v0.7.0
+        with:
+          path: .github
+
   changed:
-    if: ${{ needs.prepare.outputs.changed-files != '[]' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.prepare.outputs.changed-files != '[]' || needs.prepare.outputs.changed-ci-files != '[]' || github.event_name == 'workflow_dispatch' }}
     needs: prepare
     name: Get Changed Apps
     runs-on: ubuntu-latest
@@ -51,10 +58,17 @@ jobs:
         id: apps
         env:
           APPS: ${{ github.event_name == 'workflow_dispatch' && inputs.app || join(fromJSON(needs.prepare.outputs.changed-files), ' ') }}
+          CI_FILES: ${{ github.event_name == 'pull_request' && needs.prepare.outputs.changed-ci-files || '[]' }}
+          # One app per test path of the goss-test action: dgoss and docker compose
+          CI_TEST_APPS: freshrss keycloak
         with:
           script: |
-            const { APPS } = process.env;
-            const appsToBuild = APPS.split(' ').filter(Boolean);
+            const { APPS, CI_FILES, CI_TEST_APPS } = process.env;
+            const split = (list) => list.split(' ').filter(Boolean);
+            // A pull request that changes how images are built or tested has to prove it on real ones
+            const buildFiles = /^(actions\/(bake-options|goss-test|image-versions)\/|workflows\/(image-build-action|release)\.yaml$)/;
+            const ciChanged = JSON.parse(CI_FILES).some((file) => buildFiles.test(file));
+            const appsToBuild = [...new Set([...split(APPS), ...(ciChanged ? split(CI_TEST_APPS) : [])])];
             core.setOutput('apps', JSON.stringify(appsToBuild));
             console.log('apps:', JSON.stringify(appsToBuild, null, 2));
             core.summary.addHeading('Apps to build:').addList(appsToBuild).write();
