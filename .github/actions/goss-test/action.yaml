@@ -19,18 +19,33 @@ runs:
       env:
         # renovate: datasource=github-releases depName=goss-org/goss
         GOSS_VERSION: v0.4.10
+        # Each checksum carries its own version, so that Renovate can update them together
+        # renovate: datasource=github-release-attachments depName=goss-org/goss digestVersion=v0.4.10
+        GOSS_SHA256_X86_64: 26e365428946294bcec0c61d867bb3c8349f39feb3d0e6f59084e98632785cc7
+        # renovate: datasource=github-release-attachments depName=goss-org/goss digestVersion=v0.4.10
+        GOSS_SHA256_ARM64: 90a59612b4d67d9f1a9038634c000790136bb82526a69de1e81ac075c2f6d2c6
+        # renovate: datasource=github-release-attachments depName=goss-org/goss digestVersion=v0.4.10
+        DGOSS_SHA256: 3bb3ac9df33eeab8ce71a35763f4a69582eceb7db7bf02b4d0a551e72c7a888d
       run: |
         case "$(uname -m)" in
-          x86_64) GOSS_ARCH=x86_64 ;;
-          aarch64 | arm64) GOSS_ARCH=arm64 ;;
+          x86_64) GOSS_ARCH=x86_64 GOSS_SHA256=$GOSS_SHA256_X86_64 ;;
+          aarch64 | arm64) GOSS_ARCH=arm64 GOSS_SHA256=$GOSS_SHA256_ARM64 ;;
           *) echo "Unsupported runner architecture: $(uname -m)" >&2; exit 1 ;;
         esac
 
         BASE_URL="https://github.com/goss-org/goss/releases/download/${GOSS_VERSION}"
-        curl -fsSL "${BASE_URL}/goss_${GOSS_VERSION#v}_linux_${GOSS_ARCH}.tar.gz" \
-          | sudo tar -xz -C /usr/local/bin goss
-        sudo curl -fsSL -o /usr/local/bin/dgoss "${BASE_URL}/dgoss"
-        sudo chmod +x /usr/local/bin/goss /usr/local/bin/dgoss
+        WORK_DIR="$(mktemp -d)"
+        curl -fsSL -o "${WORK_DIR}/goss.tar.gz" "${BASE_URL}/goss_${GOSS_VERSION#v}_linux_${GOSS_ARCH}.tar.gz"
+        curl -fsSL -o "${WORK_DIR}/dgoss" "${BASE_URL}/dgoss"
+
+        # Nothing is installed unless both files match
+        printf '%s  %s\n' \
+          "$GOSS_SHA256" "${WORK_DIR}/goss.tar.gz" \
+          "$DGOSS_SHA256" "${WORK_DIR}/dgoss" \
+          | sha256sum -c -
+
+        tar -xzf "${WORK_DIR}/goss.tar.gz" -C "$WORK_DIR" goss
+        sudo install -m 0755 "${WORK_DIR}/goss" "${WORK_DIR}/dgoss" /usr/local/bin/
 
         goss --version
 
