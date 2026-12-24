@@ -1,0 +1,82 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
+name: Goss Test
+description: Run the goss tests of an application against a built image
+
+inputs:
+  app:
+    description: Application Name
+    required: true
+  image:
+    description: Image to test, a local image ID or a registry reference pinned by digest
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup goss
+      shell: bash
+      env:
+        # renovate: datasource=github-releases depName=goss-org/goss
+        GOSS_VERSION: v0.4.10
+      run: |
+        case "$(uname -m)" in
+          x86_64) GOSS_ARCH=x86_64 ;;
+          aarch64 | arm64) GOSS_ARCH=arm64 ;;
+          *) echo "Unsupported runner architecture: $(uname -m)" >&2; exit 1 ;;
+        esac
+
+        BASE_URL="https://github.com/goss-org/goss/releases/download/${GOSS_VERSION}"
+        curl -fsSL "${BASE_URL}/goss_${GOSS_VERSION#v}_linux_${GOSS_ARCH}.tar.gz" \
+          | sudo tar -xz -C /usr/local/bin goss
+        sudo curl -fsSL -o /usr/local/bin/dgoss "${BASE_URL}/dgoss"
+        sudo chmod +x /usr/local/bin/goss /usr/local/bin/dgoss
+
+        goss --version
+
+    - name: Run goss
+      shell: bash
+      env:
+        APP_DIR: ./apps/${{ inputs.app }}
+        APP: ${{ inputs.app }}
+        CONTAINER_RUNTIME: docker
+        GOSS_FILE: ./apps/${{ inputs.app }}/tests.yaml
+        GOSS_OPTS: --retry-timeout 60s --sleep 2s --color --format documentation
+        GOSS_SLEEP: 2
+        GOSS_FILES_STRATEGY: cp
+        CONTAINER_LOG_OUTPUT: goss_container_log_output
+        # Read by test-env.sh and docker-compose.test.yaml
+        GOSS_IMAGE: ${{ inputs.image }}
+      run: |
+        # A published image is not on this runner yet, and test-env.sh may inspect it
+        if [[ $GOSS_IMAGE == *@sha256:* ]]; then
+          docker pull --quiet "$GOSS_IMAGE"
+        fi
+
+        # Source app-specific test environment if it exists
+        if [ -f "$APP_DIR/test-env.sh" ]; then
+          source "$APP_DIR/test-env.sh"
+        fi
+
+        # Use docker compose if docker-compose.test.yaml exists, otherwise use dgoss
+        if [ -f "$APP_DIR/docker-compose.test.yaml" ]; then
+          SERVICE_NAME="${GOSS_DCGOSS_SERVICE:-$APP}"
+
+          # Start services
+          docker compose -f "$APP_DIR/docker-compose.test.yaml" up -d
+
+          # Get actual container name from docker compose
+          CONTAINER_NAME=$(docker compose -f "$APP_DIR/docker-compose.test.yaml" ps -q "$SERVICE_NAME")
+
+          # Copy goss binary into container
+          docker cp "$(which goss)" "${CONTAINER_NAME}:/usr/local/bin/goss"
+          docker cp "$GOSS_FILE" "${CONTAINER_NAME}:/goss.yaml"
+
+          # Run tests with retry
+          docker exec "$CONTAINER_NAME" goss validate $GOSS_OPTS
+
+          # Cleanup
+          docker compose -f "$APP_DIR/docker-compose.test.yaml" down -v
+        else
+          dgoss run ${GOSS_RUN_OPTS:-} "$GOSS_IMAGE" ${GOSS_RUN_CMD:-}
+        fi
