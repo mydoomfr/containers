@@ -14,7 +14,7 @@ services:
       retries: 5
 
   keycloak:
-    image: ghcr.io/mydoomfr/keycloak:26.8.2
+    image: ghcr.io/mydoomfr/keycloak:26.8.4
     depends_on:
       postgres:
         condition: service_healthy
