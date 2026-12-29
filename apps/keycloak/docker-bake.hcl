@@ -3,7 +3,7 @@ target "docker-metadata-action" {}
 variable "VERSION" {
   // The Dockerfile comes from Bitnami, which chooses the version it packages
   // renovate: datasource=custom.bitnami depName=keycloak versioning=semver
-  default = "26.8.2"
+  default = "26.8.4"
 }
 
 function "major" {
