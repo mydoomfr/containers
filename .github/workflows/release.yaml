@@ -123,7 +123,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Comment on the PR
-        uses: mydoomfr/gitops-actions/cve-report@9a234c85de2fdfa355896a2d35630fa9f50ba9bc # v1.3.0
+        uses: mydoomfr/gitops-actions/cve-report@92a60350aad7bc40abcabc0d616cffc9d77c0890 # v1.4.0
         with:
           artifact-pattern: "*-cves"
           marker: cves
